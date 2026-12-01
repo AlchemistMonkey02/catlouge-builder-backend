@@ -31,6 +31,7 @@ const { notFound, errorHandler } = require("./middleware/errorMiddleware");
 connectDB();
 
 const app = express();
+app.set("trust proxy", 1);
 
 // --- Security & utility middleware ---
 app.use(helmet({ contentSecurityPolicy: false }));

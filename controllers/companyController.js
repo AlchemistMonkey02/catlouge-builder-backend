@@ -5,7 +5,13 @@ const { getDefaultDataBank, resolveCompanyCategory, resolveCompanyLocation } = r
 const getCompanies = async (req, res, next) => {
   try {
     if (req.user && req.user.role !== "super_admin") {
-      const companies = await Company.find({ ownerId: req.user._id }).lean();
+      const companies = await Company.find({
+        $or: [
+          { ownerId: req.user._id },
+          { ownerId: { $exists: false } },
+          { ownerId: null },
+        ],
+      }).lean();
       return res.json({
         success: true,
         data: companies,
