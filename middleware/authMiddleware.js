@@ -4,87 +4,55 @@ const Organization = require("../models/Organization");
 
 const JWT_SECRET = process.env.JWT_SECRET || "ecommerce_catalogue_builder_jwt_secret_key_2026";
 
-// Cached default organization for smooth out-of-the-box experience
-let defaultOrgId = null;
-
-const getDefaultOrganization = async () => {
-  if (defaultOrgId) {
-    const existing = await Organization.findById(defaultOrgId);
-    if (existing) return existing;
+const optionalAuth = async (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization || "";
+    if (!authHeader.startsWith("Bearer ")) {
+      req.user = null;
+      return next();
+    }
+    const token = authHeader.slice(7).trim();
+    if (!token) {
+      req.user = null;
+      return next();
+    }
+    const decoded = jwt.verify(token, JWT_SECRET);
+    const user = await User.findById(decoded.id).select("-password");
+    req.user = user || null;
+    next();
+  } catch (_) {
+    req.user = null;
+    next();
   }
-  let org = await Organization.findOne({ slug: "default-store" });
-  if (!org) {
-    org = await Organization.create({
-      name: "ai Brands & Catalogues",
-      slug: "default-store",
-      businessProfile: {
-        legalName: "ai Commerce Enterprises Pvt Ltd",
-        gstNumber: "07AAAAA0000A1Z5",
-        supportEmail: "catalogues@aibrands.com",
-        supportPhone: "+91 98765 43210",
-        websiteUrl: "https://aibrands.example.com",
-        brandColors: {
-          primary: "#6366f1",
-          secondary: "#0f172a",
-          accent: "#10b981",
-        },
-        tone: "professional",
-        defaultPolicies: {
-          warranty: "1 Year Standard Manufacturer Warranty",
-          care: "Store in cool dry conditions. Avoid abrasive materials.",
-          returnPolicy: "7 Days Instant Return & Replacement",
-          shippingInfo: "Dispatches within 24h via Express Air Cargo",
-        },
-      },
-    });
-  }
-  defaultOrgId = org._id;
-  return org;
 };
 
 const tenantContext = async (req, res, next) => {
   try {
-    let token;
-    if (req.headers.authorization && req.headers.authorization.startsWith("Bearer")) {
-      token = req.headers.authorization.split(" ")[1];
-    }
-
-    if (token) {
-      try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        const user = await User.findById(decoded.id).select("-password");
-        if (user) {
-          req.user = user;
-          req.organizationId = user.organizationId;
-          const org = await Organization.findById(user.organizationId);
-          req.organization = org;
-          return next();
-        }
-      } catch (err) {
-        // Fall back to default organization if token is invalid or expired
-        res.setHeader("X-Token-Invalid", "true");
+    if (!req.user) {
+      const authHeader = req.headers.authorization || "";
+      if (authHeader.startsWith("Bearer ")) {
+        try {
+          const decoded = jwt.verify(authHeader.slice(7).trim(), JWT_SECRET);
+          req.user = await User.findById(decoded.id).select("-password");
+        } catch (_) {}
       }
     }
-
-    // Default tenant for immediate usability
-    const defaultOrg = await getDefaultOrganization();
-    req.organization = defaultOrg;
-    req.organizationId = defaultOrg._id;
-    req.user = {
-      _id: null,
-      name: "Store Administrator",
-      email: "admin@aibrands.com",
-      role: "owner",
-      organizationId: defaultOrg._id,
-    };
+    if (req.user && req.user.organizationId) {
+      req.organizationId = req.user.organizationId;
+      return next();
+    }
+    if (req.headers["x-organization-id"]) {
+      req.organizationId = req.headers["x-organization-id"];
+      return next();
+    }
+    const defaultOrg = await Organization.findOne().select("_id").lean();
+    if (defaultOrg) {
+      req.organizationId = defaultOrg._id;
+    }
     next();
-  } catch (error) {
-    console.error("Error in tenant context middleware:", error);
-    next(error);
+  } catch (_) {
+    next();
   }
 };
 
-module.exports = {
-  tenantContext,
-  getDefaultOrganization,
-};
+module.exports = { optionalAuth, tenantContext };

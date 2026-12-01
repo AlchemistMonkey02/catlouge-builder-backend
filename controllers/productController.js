@@ -15,6 +15,10 @@ const getProducts = async (req, res, next) => {
     // query params were actually provided.
     const filter = {};
 
+    if (req.user && req.user.role !== "super_admin") {
+      filter.ownerId = req.user._id;
+    }
+
     if (req.query.search) {
       // Uses the text index defined on Product (name + description).
       // $text search is case-insensitive by default.
@@ -134,6 +138,8 @@ const createProduct = async (req, res, next) => {
     const { name, description, price, category, brand, image, rating, stock } = req.body;
 
     const product = await Product.create({
+      ownerId: req.user ? req.user._id : undefined,
+      productCategory: req.user?.productCategory || req.body.productCategory || "General",
       name,
       description,
       price,
@@ -157,8 +163,13 @@ const createProduct = async (req, res, next) => {
  */
 const updateProduct = async (req, res, next) => {
   try {
-    const product = await Product.findByIdAndUpdate(
-      req.params.id,
+    const filter =
+      req.user && req.user.role !== "super_admin"
+        ? { _id: req.params.id, ownerId: req.user._id }
+        : { _id: req.params.id };
+
+    const product = await Product.findOneAndUpdate(
+      filter,
       { $set: req.body },
       { new: true, runValidators: true }
     );
@@ -181,7 +192,12 @@ const updateProduct = async (req, res, next) => {
  */
 const deleteProduct = async (req, res, next) => {
   try {
-    const product = await Product.findByIdAndDelete(req.params.id);
+    const filter =
+      req.user && req.user.role !== "super_admin"
+        ? { _id: req.params.id, ownerId: req.user._id }
+        : { _id: req.params.id };
+
+    const product = await Product.findOneAndDelete(filter);
 
     if (!product) {
       res.status(404);

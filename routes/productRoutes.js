@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+const { optionalAuth } = require("../middleware/authMiddleware");
 
 const {
   getProducts,
@@ -16,6 +17,8 @@ const {
   validateMongoIdParam,
   validateProductQuery,
 } = require("../middleware/validationMiddleware");
+
+router.use(optionalAuth);
 
 // IMPORTANT: /categories must be declared BEFORE /:id, otherwise
 // Express would treat "categories" as an :id value.

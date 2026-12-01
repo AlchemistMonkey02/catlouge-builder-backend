@@ -8,6 +8,11 @@ const companySchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    ownerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      index: true,
+    },
     name: {
       type: String,
       required: [true, "Company name is required"],

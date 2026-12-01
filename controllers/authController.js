@@ -10,31 +10,38 @@ const generateToken = (id) => {
 
 const register = async (req, res, next) => {
   try {
-    const { name, email, password, companyName } = req.body;
+    const { name, username, phone, email, password, companyName, productCategory } = req.body;
+    const finalUsername = (username || name || "").trim().toLowerCase();
+    const finalName = (name || username || "").trim();
 
-    if (!name || !email || !password) {
-      return res.status(400).json({ success: false, message: "Please provide name, email, and password" });
+    if (!finalUsername || !email || !password) {
+      return res.status(400).json({ success: false, message: "Please provide username, email, and password" });
     }
 
-    const existingUser = await User.findOne({ email });
+    const existingUser = await User.findOne({
+      $or: [{ email: email.toLowerCase().trim() }, { username: finalUsername }],
+    });
     if (existingUser) {
-      return res.status(400).json({ success: false, message: "Email is already registered" });
+      return res.status(400).json({ success: false, message: "Email or username is already registered" });
     }
 
     // Create organization for the new business user
     const org = await Organization.create({
-      name: companyName || `${name}'s Catalogue Studio`,
-      slug: (companyName || name).toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+      name: companyName || `${finalName}'s Catalogue Studio`,
+      slug: `${(companyName || finalUsername).replace(/[^a-z0-9]+/g, "-")}-${Date.now().toString(36)}`,
       businessProfile: {
-        legalName: companyName || `${name} Enterprises`,
+        legalName: companyName || `${finalName} Enterprises`,
       },
     });
 
     const user = await User.create({
-      name,
-      email,
+      name: finalName,
+      username: finalUsername,
+      phone: (phone || "").trim(),
+      email: email.toLowerCase().trim(),
       password,
       role: "owner",
+      productCategory: productCategory || "",
       organizationId: org._id,
     });
 
@@ -46,8 +53,11 @@ const register = async (req, res, next) => {
       data: {
         _id: user._id,
         name: user.name,
+        username: user.username,
+        phone: user.phone,
         email: user.email,
         role: user.role,
+        productCategory: user.productCategory,
         organizationId: org._id,
         token: generateToken(user._id),
       },
@@ -59,15 +69,18 @@ const register = async (req, res, next) => {
 
 const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { username, email, password } = req.body;
+    const identifier = (username || email || "").trim().toLowerCase();
 
-    if (!email || !password) {
-      return res.status(400).json({ success: false, message: "Please provide email and password" });
+    if (!identifier || !password) {
+      return res.status(400).json({ success: false, message: "Please provide username and password" });
     }
 
-    const user = await User.findOne({ email });
+    const user = await User.findOne({
+      $or: [{ username: identifier }, { email: identifier }],
+    });
     if (!user || !(await user.comparePassword(password))) {
-      return res.status(401).json({ success: false, message: "Invalid email or password" });
+      return res.status(401).json({ success: false, message: "Invalid username or password" });
     }
 
     user.lastLogin = new Date();
@@ -78,12 +91,36 @@ const login = async (req, res, next) => {
       data: {
         _id: user._id,
         name: user.name,
+        username: user.username,
+        phone: user.phone,
         email: user.email,
         role: user.role,
+        productCategory: user.productCategory || "",
         organizationId: user.organizationId,
         token: generateToken(user._id),
       },
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const updateCategory = async (req, res, next) => {
+  try {
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: "Unauthorized" });
+    }
+    const { productCategory } = req.body;
+    if (!productCategory) {
+      return res.status(400).json({ success: false, message: "Product category is required" });
+    }
+    const user = await User.findByIdAndUpdate(
+      req.user._id,
+      { $set: { productCategory } },
+      { new: true }
+    ).select("-password");
+
+    res.json({ success: true, data: user });
   } catch (error) {
     next(error);
   }
@@ -107,4 +144,5 @@ module.exports = {
   register,
   login,
   getMe,
+  updateCategory,
 };

@@ -4,6 +4,14 @@ const { getDefaultDataBank, resolveCompanyCategory, resolveCompanyLocation } = r
 
 const getCompanies = async (req, res, next) => {
   try {
+    if (req.user && req.user.role !== "super_admin") {
+      const companies = await Company.find({ ownerId: req.user._id }).lean();
+      return res.json({
+        success: true,
+        data: companies,
+      });
+    }
+
     let companies = await Company.find({ organizationId: req.organizationId }).lean();
     if (!companies || companies.length === 0) {
       companies = await Company.find({}).lean();
@@ -72,7 +80,8 @@ const createCompany = async (req, res, next) => {
     }
 
     const company = await Company.create({
-      organizationId: req.organizationId,
+      organizationId: (req.user && req.user.organizationId) || req.organizationId,
+      ownerId: req.user ? req.user._id : undefined,
       name,
       tagline: tagline || "Product Collection",
       logoUrl: logoUrl || "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=200",
@@ -81,10 +90,10 @@ const createCompany = async (req, res, next) => {
       qrLinks: req.body.qrLinks || {},
       legal: legal || {},
       wholesaleTerms: wholesaleTerms || "Standard B2B terms apply.",
-      industry: industry || "General",
+      industry: industry || req.user?.productCategory || "General",
       district: finalDistrict,
       state: state || "Rajasthan",
-      odopProduct: finalOdop,
+      odopProduct: req.user?.productCategory && req.user.productCategory !== "General" ? req.user.productCategory : finalOdop,
       enterpriseType: enterpriseType || "ODOP Certified Enterprise",
       whatsappNumber: whatsappNumber || (contact && (contact.phone || contact.mobile)) || "+91 94600 77112",
       giTagNumber: giTagNumber || "",
@@ -116,19 +125,16 @@ const updateCompany = async (req, res, next) => {
     delete updateData.updatedAt;
     delete updateData.organizationId;
 
-    let company = await Company.findByIdAndUpdate(
-      req.params.id,
+    const filter =
+      req.user && req.user.role !== "super_admin"
+        ? { _id: req.params.id, ownerId: req.user._id }
+        : { _id: req.params.id };
+
+    const company = await Company.findOneAndUpdate(
+      filter,
       { $set: updateData },
       { new: true, runValidators: false }
     );
-
-    if (!company) {
-      company = await Company.findOneAndUpdate(
-        { _id: req.params.id },
-        { $set: updateData },
-        { new: true, runValidators: false }
-      );
-    }
 
     if (!company) {
       return res.status(404).json({ success: false, message: "Company not found" });
@@ -142,14 +148,12 @@ const updateCompany = async (req, res, next) => {
 
 const deleteCompany = async (req, res, next) => {
   try {
-    let company = await Company.findOneAndDelete({
-      _id: req.params.id,
-      organizationId: req.organizationId,
-    });
+    const filter =
+      req.user && req.user.role !== "super_admin"
+        ? { _id: req.params.id, ownerId: req.user._id }
+        : { _id: req.params.id };
 
-    if (!company) {
-      company = await Company.findByIdAndDelete(req.params.id);
-    }
+    const company = await Company.findOneAndDelete(filter);
 
     if (!company) {
       return res.status(404).json({ success: false, message: "Company not found" });

@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+const { optionalAuth } = require("../middleware/authMiddleware");
 const {
   getCompanies,
   createCompany,
@@ -9,6 +10,8 @@ const {
   updateCompanyDataBank,
   resetCompanyDataBank,
 } = require("../controllers/companyController");
+
+router.use(optionalAuth);
 
 router.get("/", getCompanies);
 router.post("/", createCompany);

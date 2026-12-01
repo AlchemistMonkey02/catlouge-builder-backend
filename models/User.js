@@ -5,8 +5,19 @@ const userSchema = new mongoose.Schema(
   {
     name: {
       type: String,
-      required: [true, "Name is required"],
       trim: true,
+    },
+    username: {
+      type: String,
+      unique: true,
+      sparse: true,
+      lowercase: true,
+      trim: true,
+    },
+    phone: {
+      type: String,
+      trim: true,
+      default: "",
     },
     email: {
       type: String,
@@ -24,6 +35,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ["super_admin", "owner", "catalog_manager", "editor", "reviewer", "viewer"],
       default: "owner",
+    },
+    productCategory: {
+      type: String,
+      trim: true,
+      default: "General",
     },
     organizationId: {
       type: mongoose.Schema.Types.ObjectId,
