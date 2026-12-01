@@ -54,11 +54,12 @@ const path = require("path");
 const fs = require("fs");
 const localAssets = path.join(__dirname, "public/assets");
 const clientAssets = path.join(__dirname, "../client/public/assets");
+const staticOpts = { maxAge: "7d", etag: true };
 if (fs.existsSync(localAssets)) {
-  app.use("/assets", express.static(localAssets));
+  app.use("/assets", express.static(localAssets, staticOpts));
 }
 if (fs.existsSync(clientAssets)) {
-  app.use("/assets", express.static(clientAssets));
+  app.use("/assets", express.static(clientAssets, staticOpts));
 }
 
 if (process.env.NODE_ENV !== "production") {
