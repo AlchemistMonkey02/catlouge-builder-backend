@@ -5,13 +5,25 @@ const { getDefaultDataBank, resolveCompanyCategory, resolveCompanyLocation } = r
 const getCompanies = async (req, res, next) => {
   try {
     if (req.user && req.user.role !== "super_admin") {
-      const companies = await Company.find({
-        $or: [
-          { ownerId: req.user._id },
-          { ownerId: { $exists: false } },
-          { ownerId: null },
-        ],
-      }).lean();
+      const filter = {
+        ownerId: req.user._id,
+      };
+
+      const userCat = (req.user.productCategory || "").trim();
+      if (userCat && userCat.toLowerCase() !== "general") {
+        const catRegex = new RegExp(userCat.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+        filter.$and = [
+          {
+            $or: [
+              { odopProduct: catRegex },
+              { industry: catRegex },
+              { name: catRegex },
+            ],
+          },
+        ];
+      }
+
+      const companies = await Company.find(filter).lean();
       return res.json({
         success: true,
         data: companies,
