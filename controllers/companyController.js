@@ -102,7 +102,7 @@ const createCompany = async (req, res, next) => {
       ownerId: req.user ? req.user._id : undefined,
       name,
       tagline: tagline || "Product Collection",
-      logoUrl: logoUrl || "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=200",
+      logoUrl: logoUrl || "",
       brandColors: brandColors || { primary: "#6366f1", secondary: "#0f172a", accent: "#10b981" },
       contact: contact || {},
       qrLinks: req.body.qrLinks || {},
