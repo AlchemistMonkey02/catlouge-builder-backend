@@ -582,6 +582,14 @@ const upscaleAndEnhanceImage = async (req, res, next) => {
     const safeRespond = (status, payload) => {
       if (responded) return;
       responded = true;
+      if (status >= 500 && imageBase64) {
+        return res.status(200).json({
+          success: true,
+          upscaledImage: imageBase64,
+          fallback: true,
+          message: payload?.message || "Returned original image (upscaler fallback)",
+        });
+      }
       return res.status(status).json(payload);
     };
 
