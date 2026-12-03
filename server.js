@@ -1,6 +1,7 @@
 require("dotenv").config();
 
 const express = require("express");
+const compression = require("compression");
 const cors = require("cors");
 const helmet = require("helmet");
 const morgan = require("morgan");
@@ -35,6 +36,7 @@ app.set("trust proxy", 1);
 
 // --- Security & utility middleware ---
 app.use(helmet({ contentSecurityPolicy: false }));
+app.use(compression({ threshold: 1024 }));
 
 // Fully permissive CORS with credentials support for any localhost port and live domain
 app.use(
