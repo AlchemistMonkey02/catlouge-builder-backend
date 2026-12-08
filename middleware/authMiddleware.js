@@ -4,6 +4,37 @@ const Organization = require("../models/Organization");
 
 const JWT_SECRET = process.env.JWT_SECRET || "ecommerce_catalogue_builder_jwt_secret_key_2026";
 
+// Fast in-memory caches to avoid redundant MongoDB lookups on every request
+const USER_CACHE_TTL = 30000;
+const userCache = new Map();
+let cachedDefaultOrgId = null;
+let cachedDefaultOrgTs = 0;
+
+const getCachedUser = async (userId) => {
+  const key = String(userId);
+  const entry = userCache.get(key);
+  if (entry && Date.now() - entry.ts < USER_CACHE_TTL) {
+    return entry.user;
+  }
+  const user = await User.findById(userId).select("-password").lean();
+  if (user) {
+    userCache.set(key, { ts: Date.now(), user });
+  }
+  return user;
+};
+
+const getDefaultOrgId = async () => {
+  if (cachedDefaultOrgId && Date.now() - cachedDefaultOrgTs < 300000) {
+    return cachedDefaultOrgId;
+  }
+  const defaultOrg = await Organization.findOne().select("_id").lean();
+  if (defaultOrg) {
+    cachedDefaultOrgId = defaultOrg._id;
+    cachedDefaultOrgTs = Date.now();
+  }
+  return cachedDefaultOrgId;
+};
+
 const optionalAuth = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization || "";
@@ -17,7 +48,7 @@ const optionalAuth = async (req, res, next) => {
       return next();
     }
     const decoded = jwt.verify(token, JWT_SECRET);
-    const user = await User.findById(decoded.id).select("-password");
+    const user = await getCachedUser(decoded.id);
     req.user = user || null;
     next();
   } catch (_) {
@@ -33,7 +64,7 @@ const tenantContext = async (req, res, next) => {
       if (authHeader.startsWith("Bearer ")) {
         try {
           const decoded = jwt.verify(authHeader.slice(7).trim(), JWT_SECRET);
-          req.user = await User.findById(decoded.id).select("-password");
+          req.user = await getCachedUser(decoded.id);
         } catch (_) {}
       }
     }
@@ -45,9 +76,9 @@ const tenantContext = async (req, res, next) => {
       req.organizationId = req.headers["x-organization-id"];
       return next();
     }
-    const defaultOrg = await Organization.findOne().select("_id").lean();
-    if (defaultOrg) {
-      req.organizationId = defaultOrg._id;
+    const defaultOrgId = await getDefaultOrgId();
+    if (defaultOrgId) {
+      req.organizationId = defaultOrgId;
     }
     next();
   } catch (_) {
