@@ -143,8 +143,8 @@ const run = async () => {
       mrp: 120,
       stock: 6000,
       image: "/assets/kota-stone/Blue-Kota-Stone-Tiles-1.jpg",
-      shortDescription: "Fine-grained architectural limestone with natural slip resistance and calibrated 18-20mm thickness.",
-      description: "Fine-grained architectural limestone from Kota quarries with uniform blue coloration, machine gauged thickness, and R11 anti-skid wet grip.",
+      shortDescription: "Natural limestone, saaf finish aur 18-20mm calibrated thickness ke saath.",
+      description: "Kota quarry ka natural patthar, barabar neela rang, machine se kata hua aur phisalne se bachane wali surface.",
       technicalSpecifications: [
         { key: "Thickness", value: "18-20 mm Calibrated" },
         { key: "Compressive Strength", value: "135-140 MPa" },
@@ -164,8 +164,8 @@ const run = async () => {
       mrp: 155,
       stock: 4500,
       image: "/assets/kota-stone/KOTASTONEHIGH-POLISH8442.jpg",
-      shortDescription: "High-reflectivity mirror polish finish highlighting natural blue-green mineral luster.",
-      description: "12-head computerized mirror polish finish that reveals the magnificent natural cyan-green limestone grain for high-traffic luxury lobbies.",
+      shortDescription: "Chamakdar mirror polish finish, natural blue-green rang ke saath.",
+      description: "12-head machine se ki gayi mirror polish finish, jo commercial lobbies aur flooring ke liye behtareen hai.",
       technicalSpecifications: [
         { key: "Finish", value: "12-Head Mirror Polish" },
         { key: "Sizes", value: "600x600, 600x900 mm" },
@@ -184,8 +184,8 @@ const run = async () => {
       mrp: 140,
       stock: 3500,
       image: "/assets/kota-stone/Designer-Kota-Stone-Tiles.jpg",
-      shortDescription: "Geometric pattern paving tiles and ornamental floor accents for villas and heritage verandas.",
-      description: "Custom geometric paving tiles and ornamental architectural accents designed for luxury resort terraces, courtyards, and grand verandas.",
+      shortDescription: "Ghar, villa aur courtyard ke liye geometric paving tiles aur patthar.",
+      description: "Resort terraces, aangan aur verandas ke liye alag-alag design aur size mein kata hua natural patthar.",
       technicalSpecifications: [
         { key: "Finish", value: "Honed Satin / Leather" },
         { key: "Application", value: "Courtyard & Landscape" }
@@ -203,8 +203,8 @@ const run = async () => {
       mrp: 135,
       stock: 4000,
       image: "/assets/kota-stone/Yellow-Kota-Stone-Tiles.jpg",
-      shortDescription: "Warm earth-toned yellow limestone tiles, naturally heat resistant and cool under bare feet.",
-      description: "Naturally layered warm earth-tone limestone tiles displaying golden undertones, naturally cool to the touch and thermal-resistant.",
+      shortDescription: "Garmiyon mein thanda rehne wala peela natural limestone tile.",
+      description: "Natural earth-tone patthar jo garmi se bachata hai aur ghar ya outdoor flooring ke liye upyogi hai.",
       technicalSpecifications: [
         { key: "Tone", value: "Desert Gold & Warm Ochre" },
         { key: "Thickness", value: "18 - 20 mm" }
@@ -232,8 +232,8 @@ const run = async () => {
       verifiedCopy: true,
       stock: 500,
       image: "/assets/kota-doria/0X2A0389_db4c4b42-1d9b-405b-9ea0-664b5017af38.jpg",
-      shortDescription: "Handwoven gossamer silk-cotton saree with authentic square khat checks and opulent zari border.",
-      description: "Authentic handwoven gossamer silk-cotton saree featuring traditional square khat checks, opulent woven zari border, and handcrafted tassels.",
+      shortDescription: "Halka silk-cotton Kota Doria saree, traditional khat check aur zari border ke saath.",
+      description: "Traditional square khat check bunai wali Kota Doria saree, sundar zari border aur saaf finishing ke saath.",
       technicalSpecifications: [
         { key: "Length", value: "6.5 Meters with Blouse Piece" },
         { key: "Khat Density", value: "300+ Checks / Meter" },
