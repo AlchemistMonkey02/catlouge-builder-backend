@@ -23,22 +23,36 @@ const getCompanies = async (req, res, next) => {
         ];
       }
 
-      const companies = await Company.find(filter).lean();
+      const companies = await Company.find(filter).select("-dataBank").lean();
       return res.json({
         success: true,
         data: companies,
       });
     }
 
-    let companies = await Company.find({ organizationId: req.organizationId }).lean();
+    let companies = await Company.find({ organizationId: req.organizationId }).select("-dataBank").lean();
     if (!companies || companies.length === 0) {
-      companies = await Company.find({}).lean();
+      companies = await Company.find({}).select("-dataBank").lean();
     }
 
     res.json({
       success: true,
       data: companies,
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+const getCompanyById = async (req, res, next) => {
+  try {
+    const company = await Company.findById(req.params.id)
+      .select("-dataBank")
+      .lean();
+    if (!company) {
+      return res.status(404).json({ success: false, message: "Company not found" });
+    }
+    res.json({ success: true, data: company });
   } catch (error) {
     next(error);
   }
@@ -118,7 +132,20 @@ const createCompany = async (req, res, next) => {
       udyamNumber: udyamNumber || "",
     });
 
-    await AuditLog.create({
+    if (!company.qrLinks?.businessProfile) {
+      const origin = (req.headers.origin || process.env.CLIENT_URL || "").replace(/\/$/, "");
+      if (origin) {
+        const autoProfileUrl = `${origin}/company-profile/${company._id}`;
+        company.qrLinks = { ...(company.qrLinks || {}), businessProfile: autoProfileUrl };
+        Company.updateOne(
+          { _id: company._id },
+          { $set: { "qrLinks.businessProfile": autoProfileUrl } }
+        ).catch(() => {});
+      }
+    }
+
+    // Fire-and-forget audit log so company creation responds immediately
+    AuditLog.create({
       organizationId: req.organizationId,
       userId: req.user?._id,
       userName: req.user?.name || "System",
@@ -126,7 +153,7 @@ const createCompany = async (req, res, next) => {
       entityType: "BrandKit",
       entityId: company._id.toString(),
       details: { name: company.name },
-    });
+    }).catch(() => {});
 
     res.status(201).json({ success: true, data: company });
   } catch (error) {
@@ -151,7 +178,7 @@ const updateCompany = async (req, res, next) => {
     const company = await Company.findOneAndUpdate(
       filter,
       { $set: updateData },
-      { new: true, runValidators: false }
+      { new: true, runValidators: false, lean: true }
     );
 
     if (!company) {
@@ -185,7 +212,9 @@ const deleteCompany = async (req, res, next) => {
 
 const getCompanyDataBank = async (req, res, next) => {
   try {
-    const company = await Company.findById(req.params.id);
+    const company = await Company.findById(req.params.id)
+      .select("dataBank odopProduct industry name district state")
+      .lean();
     if (!company) {
       return res.status(404).json({ success: false, message: "Company not found" });
     }
@@ -193,8 +222,7 @@ const getCompanyDataBank = async (req, res, next) => {
     let dataBank = company.dataBank;
     if (!dataBank || !dataBank.specifications || !dataBank.family || dataBank.family !== expectedFamily) {
       dataBank = getDefaultDataBank(company);
-      company.dataBank = dataBank;
-      await company.save();
+      Company.updateOne({ _id: req.params.id }, { $set: { dataBank } }).catch(() => {});
     }
 
     res.json({ success: true, data: dataBank });
@@ -210,19 +238,16 @@ const updateCompanyDataBank = async (req, res, next) => {
       return res.status(400).json({ success: false, message: "dataBank payload is required" });
     }
 
-    let company = await Company.findByIdAndUpdate(
-      req.params.id,
-      { $set: { dataBank } },
-      { new: true, runValidators: false }
-    );
+    const filter =
+      req.user && req.user.role !== "super_admin"
+        ? { _id: req.params.id, ownerId: req.user._id }
+        : { _id: req.params.id };
 
-    if (!company) {
-      company = await Company.findOneAndUpdate(
-        { _id: req.params.id },
-        { $set: { dataBank } },
-        { new: true, runValidators: false }
-      );
-    }
+    let company = await Company.findOneAndUpdate(
+      filter,
+      { $set: { dataBank } },
+      { new: true, runValidators: false, lean: true }
+    );
 
     if (!company) {
       return res.status(404).json({ success: false, message: "Company not found" });
@@ -252,6 +277,7 @@ const resetCompanyDataBank = async (req, res, next) => {
 
 module.exports = {
   getCompanies,
+  getCompanyById,
   createCompany,
   updateCompany,
   deleteCompany,

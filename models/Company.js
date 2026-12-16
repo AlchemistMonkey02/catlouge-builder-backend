@@ -110,6 +110,7 @@ const companySchema = new mongoose.Schema(
 );
 
 companySchema.index({ organizationId: 1, name: 1 });
+companySchema.index({ organizationId: 1, ownerId: 1 });
 
 companySchema.pre("save", function (next) {
   const name = (this.name || "").toLowerCase();

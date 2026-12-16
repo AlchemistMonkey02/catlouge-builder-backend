@@ -366,6 +366,8 @@ const catalogueProductSchema = new mongoose.Schema(
 );
 
 catalogueProductSchema.index({ organizationId: 1, sku: 1 }, { unique: true });
+catalogueProductSchema.index({ organizationId: 1, companyId: 1, updatedAt: -1 });
+catalogueProductSchema.index({ companyId: 1, updatedAt: -1 });
 catalogueProductSchema.index({ organizationId: 1, category: 1 });
 catalogueProductSchema.index({ organizationId: 1, status: 1 });
 catalogueProductSchema.index({ name: "text", description: "text", brand: "text" });

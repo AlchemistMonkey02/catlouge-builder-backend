@@ -3,6 +3,8 @@ const AuditLog = require("../models/AuditLog");
 const { auditProductAcrossMarketplaces } = require("../services/marketplaceEngine");
 const { generateTitleVariations, generateDescriptions, generateKeywordsAndSeo } = require("../services/aiService");
 
+const escapeRegex = (s) => String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
  * Get all catalogue products with advanced filtering and pagination
  */
@@ -23,10 +25,11 @@ const getCatalogueProducts = async (req, res, next) => {
     }
 
     if (req.query.search) {
+      const safeSearch = escapeRegex(req.query.search);
       query.$or = [
-        { name: { $regex: req.query.search, $options: "i" } },
-        { sku: { $regex: req.query.search, $options: "i" } },
-        { brand: { $regex: req.query.search, $options: "i" } },
+        { name: { $regex: safeSearch, $options: "i" } },
+        { sku: { $regex: safeSearch, $options: "i" } },
+        { brand: { $regex: safeSearch, $options: "i" } },
       ];
     }
 
@@ -35,7 +38,7 @@ const getCatalogueProducts = async (req, res, next) => {
     }
 
     if (req.query.brand && req.query.brand !== "All") {
-      query.brand = { $regex: `^${req.query.brand}$`, $options: "i" };
+      query.brand = { $regex: `^${escapeRegex(req.query.brand)}$`, $options: "i" };
     }
 
     if (req.query.status && req.query.status !== "All") {
@@ -67,9 +70,16 @@ const getCatalogueProducts = async (req, res, next) => {
         break;
     }
 
-    let [products, total] = await Promise.all([
-      CatalogueProduct.find(query).sort(sortOption).skip(skip).limit(limit).lean(),
-      CatalogueProduct.countDocuments(query),
+    const aggMatch = req.organizationId ? { organizationId: req.organizationId } : {};
+    let [[products, total], statusCounts] = await Promise.all([
+      Promise.all([
+        CatalogueProduct.find(query).sort(sortOption).skip(skip).limit(limit).lean(),
+        CatalogueProduct.countDocuments(query),
+      ]),
+      CatalogueProduct.aggregate([
+        { $match: aggMatch },
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ]),
     ]);
 
     if ((!products || products.length === 0) && query.organizationId) {
@@ -79,12 +89,6 @@ const getCatalogueProducts = async (req, res, next) => {
         CatalogueProduct.countDocuments(query),
       ]);
     }
-
-    // Aggregate status counts for dashboard filters
-    const statusCounts = await CatalogueProduct.aggregate([
-      { $match: { organizationId: req.organizationId } },
-      { $group: { _id: "$status", count: { $sum: 1 } } },
-    ]);
 
     const countsMap = {
       total,
@@ -125,12 +129,12 @@ const getCatalogueProducts = async (req, res, next) => {
  */
 const getCatalogueProductById = async (req, res, next) => {
   try {
-    let product = await CatalogueProduct.findById(req.params.id);
+    let product = await CatalogueProduct.findById(req.params.id).lean();
     if (!product && req.organizationId) {
       product = await CatalogueProduct.findOne({
         _id: req.params.id,
         organizationId: req.organizationId,
-      });
+      }).lean();
     }
 
     if (!product) {
@@ -160,6 +164,9 @@ const createCatalogueProduct = async (req, res, next) => {
     const data = {
       ...req.body,
       organizationId: req.organizationId,
+      description: req.body.description || req.body.shortDescription || `${req.body.name || "Product"} — Quality Catalogue Product`,
+      category: req.body.category || req.body.odopProduct || "General",
+      brand: req.body.brand || req.body.companyName || "Brand",
     };
 
     // Auto SKU if missing
@@ -189,16 +196,16 @@ const createCatalogueProduct = async (req, res, next) => {
 
     const product = await CatalogueProduct.create(data);
 
-    // Audit log
-    await AuditLog.create({
+    // Fire-and-forget audit log so create responds immediately
+    AuditLog.create({
       organizationId: req.organizationId,
-      userId: req.user._id,
-      userName: req.user.name,
+      userId: req.user?._id,
+      userName: req.user?.name || "System",
       action: "Created Product",
       entityType: "Product",
       entityId: product._id.toString(),
       details: { sku: product.sku, name: product.name },
-    });
+    }).catch(() => {});
 
     res.status(201).json({ success: true, data: product });
   } catch (error) {
@@ -225,27 +232,22 @@ const updateCatalogueProduct = async (req, res, next) => {
       updates.unit = updates.pricingUnit;
     }
 
-    let product = await CatalogueProduct.findById(req.params.id);
-    if (!product && req.organizationId) {
-      product = await CatalogueProduct.findOne({
-        _id: req.params.id,
-        organizationId: req.organizationId,
-      });
+    // Ensure images array is always in { url, isPrimary, order } subdocument format
+    if (Array.isArray(updates.images)) {
+      updates.images = updates.images
+        .map((img, idx) =>
+          typeof img === "string"
+            ? { url: img.trim(), isPrimary: idx === 0, order: idx }
+            : img && img.url
+            ? { ...img, isPrimary: img.isPrimary ?? idx === 0, order: img.order ?? idx }
+            : null
+        )
+        .filter(Boolean);
     }
 
-    if (!product) {
-      return res.status(404).json({ success: false, message: "Product not found" });
-    }
-
-    // Apply updates directly to product instance
-    Object.keys(updates).forEach((key) => {
-      product[key] = updates[key];
-    });
-
-    // Re-run validation audit safely
     try {
-      const audit = auditProductAcrossMarketplaces(product);
-      product.validationResults = {
+      const audit = auditProductAcrossMarketplaces(updates);
+      updates.validationResults = {
         isValid: audit.isValid,
         readinessScore: audit.readinessScore,
         errors: Object.values(audit.results || {}).flatMap((r) => r.errors || []),
@@ -254,30 +256,28 @@ const updateCatalogueProduct = async (req, res, next) => {
       };
     } catch (_) {}
 
-    // Save with validateBeforeSave: false so legacy missing fields never block updates
-    await product.save({ validateBeforeSave: false });
-
-    // Also update directly via findByIdAndUpdate with $set for guaranteed persistence
     const updated = await CatalogueProduct.findByIdAndUpdate(
       req.params.id,
       { $set: updates },
-      { new: true, runValidators: false }
+      { new: true, runValidators: false, lean: true }
     );
 
-    // Audit log (fail-safe)
-    try {
-      await AuditLog.create({
-        organizationId: product.organizationId || req.organizationId,
-        userId: req.user?._id || null,
-        userName: req.user?.name || "System",
-        action: "Updated Product",
-        entityType: "Product",
-        entityId: product._id.toString(),
-        details: { sku: product.sku, name: product.name },
-      });
-    } catch (_) {}
+    if (!updated) {
+      return res.status(404).json({ success: false, message: "Product not found" });
+    }
 
-    res.json({ success: true, data: updated || product });
+    // Fire-and-forget audit log
+    AuditLog.create({
+      organizationId: updated.organizationId || req.organizationId,
+      userId: req.user?._id || null,
+      userName: req.user?.name || "System",
+      action: "Updated Product",
+      entityType: "Product",
+      entityId: updated._id.toString(),
+      details: { sku: updated.sku, name: updated.name },
+    }).catch(() => {});
+
+    res.json({ success: true, data: updated });
   } catch (error) {
     console.error("Error updating catalogue product:", error);
     next(error);
@@ -301,17 +301,15 @@ const deleteCatalogueProduct = async (req, res, next) => {
       return res.status(404).json({ success: false, message: "Product not found" });
     }
 
-    try {
-      await AuditLog.create({
-        organizationId: product.organizationId || req.organizationId,
-        userId: req.user?._id || null,
-        userName: req.user?.name || "System",
-        action: "Deleted Product",
-        entityType: "Product",
-        entityId: req.params.id,
-        details: { sku: product.sku, name: product.name },
-      });
-    } catch (_) {}
+    AuditLog.create({
+      organizationId: product.organizationId || req.organizationId,
+      userId: req.user?._id || null,
+      userName: req.user?.name || "System",
+      action: "Deleted Product",
+      entityType: "Product",
+      entityId: req.params.id,
+      details: { sku: product.sku, name: product.name },
+    }).catch(() => {});
 
     res.json({ success: true, message: "Product removed from catalogue successfully" });
   } catch (error) {

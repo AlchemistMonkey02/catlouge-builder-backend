@@ -11,6 +11,7 @@ const mongoSanitize = require("express-mongo-sanitize");
 const mongoose = require("mongoose");
 const connectDB = require("./config/db");
 const { tenantContext } = require("./middleware/authMiddleware");
+const { cacheResponse, invalidateOnWrite } = require("./middleware/apiCache");
 
 // Routes
 const productRoutes = require("./routes/productRoutes");
@@ -36,7 +37,7 @@ app.set("trust proxy", 1);
 
 // --- Security & utility middleware ---
 app.use(helmet({ contentSecurityPolicy: false }));
-app.use(compression({ threshold: 1024 }));
+app.use(compression({ threshold: 512, level: 6 }));
 
 // Fully permissive CORS with credentials support for any localhost port and live domain
 const corsOptions = {
@@ -107,16 +108,34 @@ app.get("/api/health", (req, res) => {
 // Auth Routes (unprotected by tenantContext)
 app.use("/api/auth", authRoutes);
 
-// Apply Tenant Context to all core SaaS endpoints
-app.use("/api/catalogue-products", tenantContext, catalogueProductRoutes);
+// Apply Tenant Context + Fast In-Memory Cache & Automatic Invalidation to all core SaaS endpoints
+app.use(
+  "/api/catalogue-products",
+  tenantContext,
+  cacheResponse("products", { ttlMs: 45000 }),
+  invalidateOnWrite("products", "analytics"),
+  catalogueProductRoutes
+);
 // app.use("/api/ai", tenantContext, aiRoutes); // AI routes disabled
-app.use("/api/bulk", tenantContext, bulkImportRoutes);
-app.use("/api/images", tenantContext, imageStudioRoutes);
+app.use("/api/bulk", tenantContext, invalidateOnWrite("products", "analytics"), bulkImportRoutes);
+app.use("/api/images", tenantContext, invalidateOnWrite("products", "analytics"), imageStudioRoutes);
 app.use("/api/export", tenantContext, exportRoutes);
-app.use("/api/analytics", tenantContext, analyticsRoutes);
-app.use("/api/org", tenantContext, orgRoutes);
-app.use("/api/companies", tenantContext, companyRoutes);
-app.use("/api/catalogue-records", tenantContext, catalogueRecordRoutes);
+app.use("/api/analytics", tenantContext, cacheResponse("analytics", { ttlMs: 30000 }), analyticsRoutes);
+app.use("/api/org", tenantContext, cacheResponse("org", { ttlMs: 120000 }), invalidateOnWrite("org"), orgRoutes);
+app.use(
+  "/api/companies",
+  tenantContext,
+  cacheResponse("companies", { ttlMs: 60000 }),
+  invalidateOnWrite("companies", "analytics"),
+  companyRoutes
+);
+app.use(
+  "/api/catalogue-records",
+  tenantContext,
+  cacheResponse("records", { ttlMs: 60000 }),
+  invalidateOnWrite("records", "analytics"),
+  catalogueRecordRoutes
+);
 
 // Legacy storefront catalog route (backward compatibility)
 app.use("/api/products", productRoutes);

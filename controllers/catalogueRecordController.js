@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 const CatalogueRecord = require("../models/CatalogueRecord");
 
+const escapeRegex = (s) => String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /**
  * @desc Get all saved catalogue records
  * @route GET /api/catalogue-records
@@ -16,21 +18,24 @@ exports.getRecords = async (req, res) => {
     if (companyId) {
       query.companyId = companyId;
     }
-    if (district) query.district = new RegExp(district, "i");
-    if (product) query.product = new RegExp(product, "i");
+    if (district) query.district = new RegExp(escapeRegex(district), "i");
+    if (product) query.product = new RegExp(escapeRegex(product), "i");
     if (status) query.status = status;
     if (search) {
+      const safeSearch = escapeRegex(search);
       query.$or = [
-        { ent_name: new RegExp(search, "i") },
-        { district: new RegExp(search, "i") },
-        { product: new RegExp(search, "i") },
-        { udyam_no: new RegExp(search, "i") },
+        { ent_name: new RegExp(safeSearch, "i") },
+        { district: new RegExp(safeSearch, "i") },
+        { product: new RegExp(safeSearch, "i") },
+        { udyam_no: new RegExp(safeSearch, "i") },
       ];
     }
 
     const records = await CatalogueRecord.find(query)
+      .select("-pagesHtml")
       .sort({ updatedAt: -1 })
-      .limit(100);
+      .limit(100)
+      .lean();
 
     res.json({
       success: true,
@@ -51,18 +56,18 @@ exports.getRecordById = async (req, res) => {
     const idOrSlug = req.params.id;
     let record = null;
     if (mongoose.Types.ObjectId.isValid(idOrSlug)) {
-      record = await CatalogueRecord.findById(idOrSlug);
+      record = await CatalogueRecord.findById(idOrSlug).lean();
     }
     if (!record) {
-      record = await CatalogueRecord.findOne({ liveSlug: idOrSlug });
-    }
-    if (!record) {
+      const safeSlug = escapeRegex(idOrSlug);
+      const safeName = escapeRegex(idOrSlug.replace(/-/g, " "));
       record = await CatalogueRecord.findOne({
         $or: [
-          { liveSlug: new RegExp(`^${idOrSlug}$`, "i") },
-          { ent_name: new RegExp(`^${idOrSlug.replace(/-/g, " ")}$`, "i") }
+          { liveSlug: idOrSlug },
+          { liveSlug: new RegExp(`^${safeSlug}$`, "i") },
+          { ent_name: new RegExp(`^${safeName}$`, "i") }
         ]
-      });
+      }).lean();
     }
     if (!record) {
       return res.status(404).json({ success: false, message: "Catalogue record not found" });
@@ -79,16 +84,18 @@ exports.getRecordById = async (req, res) => {
  */
 exports.publishLiveRecord = async (req, res) => {
   try {
-    const record = await CatalogueRecord.findById(req.params.id);
+    const patch = { isLive: true, status: "final" };
+    if (req.body.pagesHtml) patch.pagesHtml = req.body.pagesHtml;
+    if (req.body.liveUrl) patch.liveUrl = req.body.liveUrl;
+    if (req.body.liveSlug) patch.liveSlug = req.body.liveSlug;
+    const record = await CatalogueRecord.findByIdAndUpdate(
+      req.params.id,
+      { $set: patch },
+      { new: true, lean: true }
+    );
     if (!record) {
       return res.status(404).json({ success: false, message: "Catalogue record not found" });
     }
-    record.isLive = true;
-    record.status = "final";
-    if (req.body.pagesHtml) record.pagesHtml = req.body.pagesHtml;
-    if (req.body.liveUrl) record.liveUrl = req.body.liveUrl;
-    if (req.body.liveSlug) record.liveSlug = req.body.liveSlug;
-    await record.save();
     res.json({ success: true, data: record });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -118,10 +125,14 @@ exports.createRecord = async (req, res) => {
  */
 exports.updateRecord = async (req, res) => {
   try {
+    const updates = { ...req.body };
+    delete updates._id;
+    delete updates.__v;
+    delete updates.organizationId;
     const record = await CatalogueRecord.findByIdAndUpdate(
       req.params.id,
-      { $set: req.body },
-      { new: true, runValidators: true }
+      { $set: updates },
+      { new: true, runValidators: true, lean: true }
     );
     if (!record) {
       return res.status(404).json({ success: false, message: "Record not found" });

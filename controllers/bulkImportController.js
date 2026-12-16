@@ -116,6 +116,7 @@ const processBatchImport = async (req, res, next) => {
     let successfulRows = 0;
     let failedRows = 0;
     const errors = [];
+    const toInsert = [];
 
     // Existing SKUs cache to prevent duplicates
     const existingProducts = await CatalogueProduct.find(
@@ -191,9 +192,8 @@ const processBatchImport = async (req, res, next) => {
           lastChecked: new Date(),
         };
 
-        await CatalogueProduct.create(productData);
+        toInsert.push(productData);
         existingSkuSet.add(productData.sku.toLowerCase());
-        successfulRows++;
       } catch (err) {
         failedRows++;
         errors.push({
@@ -205,6 +205,26 @@ const processBatchImport = async (req, res, next) => {
       }
     }
 
+    if (toInsert.length > 0) {
+      try {
+        const inserted = await CatalogueProduct.insertMany(toInsert, { ordered: false });
+        successfulRows += inserted.length;
+      } catch (bulkErr) {
+        const insertedCount = bulkErr?.insertedDocs?.length ?? (toInsert.length - (bulkErr?.writeErrors?.length || 0));
+        successfulRows += Math.max(0, insertedCount);
+        if (Array.isArray(bulkErr?.writeErrors)) {
+          bulkErr.writeErrors.forEach((we) => {
+            failedRows++;
+            errors.push({
+              rowNumber: (we.index ?? 0) + 1,
+              sku: toInsert[we.index]?.sku || "UNKNOWN",
+              error: we.errmsg || we.message || "Insert failed",
+            });
+          });
+        }
+      }
+    }
+
     batch.processedRows = rows.length;
     batch.successfulRows = successfulRows;
     batch.failedRows = failedRows;
@@ -212,15 +232,15 @@ const processBatchImport = async (req, res, next) => {
     batch.status = failedRows === 0 ? "completed" : successfulRows > 0 ? "partial_failure" : "failed";
     await batch.save();
 
-    await AuditLog.create({
+    AuditLog.create({
       organizationId: req.organizationId,
-      userId: req.user._id,
-      userName: req.user.name,
+      userId: req.user?._id,
+      userName: req.user?.name || "System",
       action: "Bulk Imported Products",
       entityType: "BatchImport",
       entityId: batch._id.toString(),
       details: { total: rows.length, success: successfulRows, failed: failedRows },
-    });
+    }).catch(() => {});
 
     res.json({
       success: true,

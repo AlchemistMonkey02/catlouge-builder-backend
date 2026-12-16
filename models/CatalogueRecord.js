@@ -109,6 +109,7 @@ const catalogueRecordSchema = new mongoose.Schema(
   }
 );
 
+catalogueRecordSchema.index({ organizationId: 1, companyId: 1, updatedAt: -1 });
 catalogueRecordSchema.index({ district: 1, product: 1 });
 catalogueRecordSchema.index({ ent_name: 1 });
 
