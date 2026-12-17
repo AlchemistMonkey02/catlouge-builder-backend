@@ -46,9 +46,7 @@ const getCompanies = async (req, res, next) => {
 
 const getCompanyById = async (req, res, next) => {
   try {
-    const company = await Company.findById(req.params.id)
-      .select("-dataBank")
-      .lean();
+    const company = await Company.findById(req.params.id).lean();
     if (!company) {
       return res.status(404).json({ success: false, message: "Company not found" });
     }
@@ -127,7 +125,7 @@ const createCompany = async (req, res, next) => {
       state: state || "Rajasthan",
       odopProduct: req.user?.productCategory && req.user.productCategory !== "General" ? req.user.productCategory : finalOdop,
       enterpriseType: enterpriseType || "ODOP Certified Enterprise",
-      whatsappNumber: whatsappNumber || (contact && (contact.phone || contact.mobile)) || "+91 94600 77112",
+      whatsappNumber: whatsappNumber || (contact && (contact.phone || contact.mobile)) || "",
       giTagNumber: giTagNumber || "",
       udyamNumber: udyamNumber || "",
     });
@@ -169,6 +167,10 @@ const updateCompany = async (req, res, next) => {
     delete updateData.createdAt;
     delete updateData.updatedAt;
     delete updateData.organizationId;
+
+    if (updateData.contact?.phone && (!updateData.whatsappNumber || updateData.whatsappNumber === "+91 94600 77112")) {
+      updateData.whatsappNumber = updateData.contact.phone;
+    }
 
     const filter =
       req.user && req.user.role !== "super_admin"

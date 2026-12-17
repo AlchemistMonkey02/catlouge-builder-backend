@@ -23,6 +23,11 @@ const companySchema = new mongoose.Schema(
       default: "Premium Product Collection",
       trim: true,
     },
+    description: {
+      type: String,
+      default: "",
+      trim: true,
+    },
     logoUrl: {
       type: String,
       default: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=200",
@@ -37,6 +42,7 @@ const companySchema = new mongoose.Schema(
       phone: { type: String, default: "+91 98765 43210" },
       website: { type: String, default: "https://www.company.com" },
       address: { type: String, default: "Corporate Business Park, Sector 44, Gurugram, India" },
+      businessHours: { type: String, default: "" },
     },
     qrLinks: {
       businessProfile: { type: String, default: "" },
@@ -82,7 +88,7 @@ const companySchema = new mongoose.Schema(
     },
     whatsappNumber: {
       type: String,
-      default: "+91 94600 77112",
+      default: "",
       trim: true,
     },
     giTagNumber: {
