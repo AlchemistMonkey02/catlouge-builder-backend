@@ -238,7 +238,7 @@ const publishSandbox = async (req, res, next) => {
       query._id = { $in: productIds };
     }
 
-    const products = await CatalogueProduct.find(query);
+    const products = await CatalogueProduct.find(query).lean();
 
     if (products.length === 0) {
       return res.status(400).json({ success: false, message: "No products available to publish" });

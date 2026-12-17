@@ -108,5 +108,8 @@ productSchema.index({ brand: 1 });
 productSchema.index({ price: 1 });
 productSchema.index({ createdAt: -1 });
 productSchema.index({ category: 1, price: 1 });
+productSchema.index({ companyId: 1, createdAt: -1 });
+productSchema.index({ organizationId: 1, companyId: 1 });
+productSchema.index({ ownerId: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Product", productSchema);

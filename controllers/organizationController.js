@@ -3,7 +3,7 @@ const AuditLog = require("../models/AuditLog");
 
 const getOrganizationProfile = async (req, res, next) => {
   try {
-    const org = await Organization.findById(req.organizationId);
+    const org = await Organization.findById(req.organizationId).lean();
     if (!org) {
       return res.status(404).json({ success: false, message: "Organization not found" });
     }
@@ -16,7 +16,7 @@ const getOrganizationProfile = async (req, res, next) => {
 const updateOrganizationProfile = async (req, res, next) => {
   try {
     const { businessProfile, name } = req.body;
-    const org = await Organization.findById(req.organizationId);
+    const org = await Organization.findById(req.organizationId).lean();
 
     if (!org) {
       return res.status(404).json({ success: false, message: "Organization not found" });

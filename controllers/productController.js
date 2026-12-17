@@ -172,7 +172,7 @@ const updateProduct = async (req, res, next) => {
       filter,
       { $set: req.body },
       { new: true, runValidators: true }
-    );
+    ).lean();
 
     if (!product) {
       res.status(404);
